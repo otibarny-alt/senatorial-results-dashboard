@@ -1,0 +1,21 @@
+diff --git a/templates/index.html b/templates/index.html
+index 537cf5a..c1ea13d 100644
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -101,14 +101,14 @@ function render(d){
+  for (const key of ['issued', 'used', 'pending', 'unused']) {
+   $('license-'+key).textContent = d.licenses == null ? 'Unavailable' : fmt(d.licenses[key]);
+  }
+- $('registered').textContent=fmt(d.totals.registered_voters);$('cast').textContent=fmt(d.totals.total_votes_cast);
++ $('registered').textContent=d.totals.registered_voters==null?'Unavailable':fmt(d.totals.registered_voters);$('cast').textContent=fmt(d.totals.total_votes_cast);
+  for (const [id, key] of [['electronicCast', 'electronic_votes_cast'], ['paperCast', 'paper_votes_cast']]) {
+   $(id).textContent = d.totals[key] == null ? 'Unavailable' : fmt(d.totals[key]);
+  }
+  const unknown = d.totals.unaccounted_unknown_streams;
+  $('unaccountedVotes').textContent = unknown && !d.totals.unaccounted_votes ? 'Unavailable' : fmt(d.totals.unaccounted_votes);
+  $('unaccountedLabel').textContent = unknown ? 'Unaccounted Votes (partial data)' : 'Total Unaccounted Votes';
+- $('participants').textContent=fmt(d.totals.participants);$('turnout').textContent=d.totals.turnout_percent+'%';$('opened').textContent=fmt(d.reporting.opened_streams);$('closed').textContent=fmt(d.reporting.closed_streams);$('expected').textContent=fmt(d.reporting.expected_streams);$('notCast').textContent=fmt(d.totals.total_votes_not_cast);
++ $('participants').textContent=fmt(d.totals.participants);$('turnout').textContent=d.totals.turnout_percent==null?'Unavailable':d.totals.turnout_percent+'%';$('opened').textContent=fmt(d.reporting.opened_streams);$('closed').textContent=fmt(d.reporting.closed_streams);$('expected').textContent=fmt(d.reporting.expected_streams);$('notCast').textContent=d.totals.total_votes_not_cast==null?'Unavailable':fmt(d.totals.total_votes_not_cast);
+  $('candidateBody').innerHTML=d.candidates.length?d.candidates.map((x,i)=>`<tr><td>${i+1}</td><td>${x.candidate}</td><td>${x.county||'County Not Provided'}</td><td class="num">${fmt(x.votes)}</td><td class="num">${x.share}%</td></tr>`).join(''):'<tr><td colspan="5">No senatorial candidate selections yet.</td></tr>';
+  if(chart)chart.destroy(); chart=new Chart($('candidateChart'),{type:'bar',data:{labels:d.candidates.map(x=>x.candidate),datasets:[{label:'Votes',data:d.candidates.map(x=>x.votes)}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},animation:{duration:250}}});
+  let s=d.last_updated?'Latest stream activity: '+d.last_updated:'No stream activity yet'; if(d.using_cached_snapshot)s+=' — displaying last good snapshot while upstream reconnects.'; $('status').textContent=s;

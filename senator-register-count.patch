@@ -1,0 +1,123 @@
+diff --git a/app.py b/app.py
+index e69729b..bcde799 100644
+--- a/app.py
++++ b/app.py
+@@ -99,74 +99,35 @@ def active_party_code():
+     return code if code in {'ODM','UDA'} else 'ODM'
+ 
+ def membership_registered(snapshot, county='', constituency='', ward='', poll_station=''):
+-    def authoritative_count(selected_constituency='', selected_ward='', selected_station=''):
+-        params = {
+-            'county': friendly(county),
+-            'constituency': friendly(selected_constituency),
+-            'ward': friendly(selected_ward),
+-            'polling_station': friendly(selected_station),
+-        }
+-        cache_key = tuple(norm(params[k]) for k in ('county', 'constituency', 'ward', 'polling_station'))
+-        now = time.time()
+-        with _voter_count_cache_lock:
+-            cached = _voter_count_cache.get(cache_key)
+-        if cached and now - cached['at'] <= VOTER_COUNT_CACHE_SECONDS:
+-            return cached['count']
+-
+-        last_error = None
+-        for attempt in range(3):
+-            try:
+-                response = _http.get(
+-                    SIMULATION_BASE_URL.rstrip('/') + '/api/voters-register/count',
+-                    params=params,
+-                    headers={
+-                        'X-Dashboard-Key': SIMULATION_DASHBOARD_API_KEY,
+-                        'Accept': 'application/json',
+-                    },
+-                    timeout=(5, 120),
+-                )
+-                if response.status_code == 200:
+-                    payload = response.json()
+-                    if not payload.get('ok'):
+-                        raise RuntimeError(payload.get('error') or 'Voters Register count failed.')
+-                    count = to_int(payload.get('registered_voters'))
+-                    with _voter_count_cache_lock:
+-                        _voter_count_cache[cache_key] = {'count': count, 'at': time.time()}
+-                    return count
+-                last_error = RuntimeError(
+-                    'Voters Register count service returned HTTP ' + str(response.status_code) + '.'
+-                )
+-                if response.status_code not in (502, 503, 504):
+-                    break
+-            except Exception as exc:
+-                last_error = exc
+-            if attempt < 2:
+-                time.sleep(1.5 * (attempt + 1))
+-
+-        if cached:
+-            app.logger.warning('Using last successful Voters Register count after upstream failure: %s', last_error)
+-            return cached['count']
+-        raise last_error or RuntimeError('Voters Register count service did not respond.')
++    params = {key: friendly(value) for key, value in (
++        ('county', county), ('constituency', constituency),
++        ('ward', ward), ('polling_station', poll_station),
++    )}
++    cache_key = (SIMULATION_BASE_URL, *(norm(value) for value in params.values()))
++    with _voter_count_cache_lock:
++        cached = _voter_count_cache.get(cache_key)
++    if cached and time.time() - cached['at'] <= VOTER_COUNT_CACHE_SECONDS:
++        return cached['count']
+ 
+     try:
+-        if constituency or ward or poll_station:
+-            return authoritative_count(constituency, ward, poll_station)
+-
+-        constituency_rows = list(
+-            load_geo().get('constituencies_ui', {}).get(norm(county), {}).values()
++        response = _http.get(
++            SIMULATION_BASE_URL + '/api/voters-register/count',
++            params=params,
++            headers={'X-Dashboard-Key': SIMULATION_DASHBOARD_API_KEY, 'Accept': 'application/json'},
++            timeout=(4, 15),
+         )
+-        if constituency_rows:
+-            return sum(
+-                authoritative_count(str(item.get('value') or ''))
+-                for item in constituency_rows
+-            )
+-        return authoritative_count()
+-    except Exception as exc:
+-        app.logger.exception('Authoritative Voters Register count failed')
+-        raise RuntimeError(
+-            'Registered-voter count could not be read from the authoritative '
+-            'Voters Register service. Candidate results remain available.'
+-        ) from exc
++        response.raise_for_status()
++        payload = response.json()
++        count = payload.get('registered_voters')
++        if payload.get('ok') is not True or type(count) is not int or count < 0:
++            raise ValueError('Invalid Voters Register count response.')
++    except (requests.RequestException, ValueError, AttributeError) as exc:
++        app.logger.warning('Senatorial Voters Register count unavailable: %s', exc)
++        return cached['count'] if cached else None
++
++    with _voter_count_cache_lock:
++        _voter_count_cache[cache_key] = {'count': count, 'at': time.time()}
++    return count
+ 
+ 
+ def candidate_county(record):
+@@ -420,7 +381,7 @@ def build_summary(county='', constituency='', ward='',party_code=''):
+     registered = membership_registered(snap, county, constituency, ward)
+     expected_count = len(expected)
+     not_started = max(0, expected_count - opened)
+-    total_votes_not_cast = max(0, registered - participants)
++    total_votes_not_cast = max(0, registered - participants) if registered is not None else None
+ 
+     candidates = []
+     for cid in set(candidate_names) | set(candidate_votes):
+@@ -450,7 +411,7 @@ def build_summary(county='', constituency='', ward='',party_code=''):
+             'participants': participants,
+             'unaccounted_votes': unaccounted_votes,
+             'unaccounted_unknown_streams': unknown_discrepancies,
+-            'turnout_percent': round(participants / registered * 100, 2) if registered else 0,
++            'turnout_percent': round(participants / registered * 100, 2) if registered else (0 if registered == 0 else None),
+             'total_votes_not_cast': total_votes_not_cast,
+         },
+         'licenses': filtered_license_counts(snap, county, constituency, ward),
