@@ -355,7 +355,7 @@ def fetch_snapshot(force=False,party_code=''):
                     break
                 errors.append(f'{path}: HTTP {r.status_code}')
             if data is None:
-                raise RuntimeError('Women Representative simulation API unavailable (' + '; '.join(errors) + ')')
+                raise RuntimeError('Senatorial results are temporarily unavailable (' + '; '.join(errors) + ')')
             _cache['snapshot'] = data
             _cache['party_code'] = party_code
             _cache['snapshot_at'] = time.time()
